@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>نقرة الملك أونلاين 👑</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@700;900&display=swap');
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            margin: 0; height: 100vh; display: flex; flex-direction: column;
+            align-items: center; justify-content: space-around;
+            font-family: 'Cairo', sans-serif; overflow: hidden; user-select: none;
+            background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+            background-size: 400% 400%; animation: gradientBG 15s ease infinite;
+        }
+        @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+
+        .reset-btn {
+            position: fixed; top: 10px; left: 10px;
+            padding: 5px 10px; background: rgba(220, 38, 38, 0.4);
+            color: white; border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 5px; font-size: 0.6rem; cursor: pointer;
+            transition: 0.3s; z-index: 1000;
+        }
+
+        .info-bar {
+            width: 90%; background: rgba(0,0,0,0.6); padding: 15px;
+            border-radius: 20px; text-align: center; border: 2px solid #fbbf24; color: white;
+        }
+        #score { font-size: 3.5rem; color: #fbbf24; margin: 0; line-height: 1; }
+        .timer { font-size: 0.8rem; color: #ddd; }
+
+        .main-btn {
+            width: 200px; height: 200px; border-radius: 50%;
+            background: radial-gradient(circle, #fcd34d, #b45309);
+            border: 8px solid #78350f; cursor: pointer;
+            box-shadow: 0 15px 0 #451a03, 0 20px 40px rgba(0,0,0,0.4);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 6rem; transition: transform 0.05s;
+        }
+        .main-btn:active { transform: translateY(10px); box-shadow: 0 5px 0 #451a03; }
+
+        .button-group { display: flex; gap: 10px; }
+        .open-shop-btn, .leaderboard-btn {
+            padding: 15px 25px; border: none; border-radius: 50px; 
+            font-weight: 900; font-size: 1rem; cursor: pointer;
+        }
+        .open-shop-btn { background: #fbbf24; color: #000; }
+        .leaderboard-btn { background: #23a6d5; color: #fff; }
+
+        .shop-overlay, .rank-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 100; flex-direction: column; align-items: center; padding-top: 50px;
+        }
+        .shop-content, .rank-content { width: 90%; max-width: 400px; }
+        .upgrade-card, .rank-item {
+            background: #1e293b; margin: 10px 0; padding: 15px;
+            border-radius: 15px; display: flex; justify-content: space-between;
+            align-items: center; border: 1px solid #334155; color: white;
+        }
+        .buy-btn { background: #fbbf24; color: #000; border: none; padding: 10px; border-radius: 10px; font-weight: bold; }
+
+        .floating { position: absolute; color: white; font-size: 2.5rem; font-weight: 900; animation: floatUp 0.7s forwards; pointer-events: none; }
+        @keyframes floatUp { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-150px); opacity: 0; } }
+    </style>
+</head>
+<body onload="init()">
+
+    <button class="reset-btn" onclick="resetGame()">إعادة اللعب ⚠️</button>
+
+    <audio id="snd-tap" src="https://www.myinstants.com/media/sounds/coin-drop-1.mp3"></audio>
+    <audio id="snd-buy" src="https://www.myinstants.com/media/sounds/duck-quack_1.mp3"></audio>
+
+    <div class="info-bar">
+        <div id="score">0</div>
+        <div class="timer">الملك: <span id="player-display">---</span> | وقت اللعب: <span id="game-time">00:00</span></div>
+        <div style="font-size:0.8rem">القوة: <span id="pwr-display">1</span> ⚔️</div>
+    </div>
+
+    <div class="main-btn" onclick="handleTap(event)">🪙</div>
+
+    <div class="button-group">
+        <button class="open-shop-btn" onclick="toggleShop(true)">🛒 المتجر</button>
+        <button class="leaderboard-btn" onclick="showLeaderboard(true)">🏆 الصدارة</button>
+    </div>
+
+    <div id="shop" class="shop-overlay">
+        <h2 style="color:#fbbf24">متجر الأساطير</h2>
+        <div class="shop-content" id="shop-items"></div>
+        <button onclick="toggleShop(false)" style="margin-top:20px; background:white; padding:10px 30px; border-radius:10px; border:none;">عودة</button>
+    </div>
+
+    <div id="leaderboard" class="rank-overlay">
+        <h2 style="color:#fbbf24">قائمة العمالقة</h2>
+        <div class="rank-content" id="rank-list"></div>
+        <button onclick="showLeaderboard(false)" style="margin-top:20px; background:white; padding:10px 30px; border-radius:10px; border:none;">عودة</button>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-database-compat.js"></script>
+
+    <script>
+        // إعدادات Firebase الخاصة بك
+        const firebaseConfig = {
+            apiKey: "AIzaSyA00TbJe8-E7mdsWK1b91F4rnx7H2Q1jq8",
+            authDomain: "king-tap-online.firebaseapp.com",
+            databaseURL: "https://king-tap-online-default-rtdb.europe-west1.firebasedatabase.app/",
+            projectId: "king-tap-online",
+            storageBucket: "king-tap-online.firebasestorage.app",
+            messagingSenderId: "721613217840",
+            appId: "1:721613217840:web:f687432594aa75819f4df5"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let gold = 0, pwr = 1, seconds = 0, username = "";
+        let upgrades = [
+            { name: "خنجر خشبي", cost: 50, gain: 2, req: 0 },
+            { name: "سيف فولاذي", cost: 500, gain: 10, req: 1000 },
+            { name: "فأس ذهبي", cost: 5000, gain: 50, req: 10000 },
+            { name: "درع المليار", cost: 100000, gain: 500, req: 50000 }
+        ];
+
+        function init() {
+            username = localStorage.getItem('king_user') || prompt("أدخل اسمك يا ملك:") || "لاعب_مجهول";
+            localStorage.setItem('king_user', username);
+            document.getElementById('player-display').innerText = username;
+            
+            load();
+            setInterval(() => { seconds++; updateTimer(); }, 1000);
+            render();
+            syncOnline();
+        }
+
+        function handleTap(e) {
+            gold += pwr;
+            document.getElementById('snd-tap').currentTime = 0;
+            document.getElementById('snd-tap').play().catch(()=>{});
+            
+            const f = document.createElement('div');
+            f.className = 'floating'; f.innerText = `+${pwr}`;
+            f.style.left = e.pageX + 'px'; f.style.top = e.pageY + 'px';
+            document.body.appendChild(f);
+            setTimeout(()=>f.remove(), 700);
+
+            render(); save(); syncOnline();
+        }
+
+        function syncOnline() {
+            db.ref('leaderboard/' + username).set({ name: username, gold: gold });
+        }
+
+        function showLeaderboard(show) {
+            document.getElementById('leaderboard').style.display = show ? 'flex' : 'none';
+            if(show) {
+                db.ref('leaderboard').orderByChild('gold').limitToLast(10).once('value', (s) => {
+                    let html = "", players = [];
+                    s.forEach(c => { players.push(c.val()); });
+                    players.reverse().forEach((p, i) => {
+                        html += `<div class="rank-item"><span>#${i+1} ${p.name}</span><span>${Math.floor(p.gold)} 💰</span></div>`;
+                    });
+                    document.getElementById('rank-list').innerHTML = html;
+                });
+            }
+        }
+
+        function buy(i) {
+            if (gold >= upgrades[i].cost) {
+                gold -= upgrades[i].cost;
+                pwr += upgrades[i].gain;
+                upgrades[i].cost = Math.floor(upgrades[i].cost * 2);
+                document.getElementById('snd-buy').play().catch(()=>{});
+                render(); save(); syncOnline();
+            }
+        }
+
+        function resetGame() {
+            if(confirm("هل تريد تصفير العداد؟")) {
+                localStorage.removeItem('billion_game');
+                gold = 0; pwr = 1; location.reload();
+            }
+        }
+
+        function toggleShop(show) { document.getElementById('shop').style.display = show ? 'flex' : 'none'; }
+        function updateTimer() {
+            let m = Math.floor(seconds / 60), s = seconds % 60;
+            document.getElementById('game-time').innerText = `${m}:${s < 10 ? '0' + s : s}`;
+        }
+
+        function render() {
+            document.getElementById('score').innerText = Math.floor(gold);
+            document.getElementById('pwr-display').innerText = pwr;
+            let html = "";
+            upgrades.forEach((u, i) => {
+                html += `
+                    <div class="upgrade-card" style="${gold < u.req ? 'opacity:0.3' : ''}">
+                        <div style="color:white">
+                            <b>${u.name}</b><br>
+                            <small>${u.cost} 💰 | +${u.gain} قوة</small>
+                        </div>
+                        <button class="buy-btn" onclick="buy(${i})" ${gold < u.cost ? 'disabled' : ''}>تطوير</button>
+                    </div>
+                `;
+            });
+            document.getElementById('shop-items').innerHTML = html;
+        }
+
+        function save() { localStorage.setItem('billion_game', JSON.stringify({gold, pwr, upgrades, seconds})); }
+        function load() {
+            const d = JSON.parse(localStorage.getItem('billion_game'));
+            if(d) {
+                gold = d.gold; pwr = d.pwr; seconds = d.seconds || 0;
+                if(d.upgrades) upgrades = d.upgrades;
+            }
+        }
+    </script>
+</body>
+</html>
